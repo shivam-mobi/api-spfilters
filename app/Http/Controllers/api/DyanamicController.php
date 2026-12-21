@@ -40,9 +40,9 @@ class DyanamicController extends ResponseController
 
         // Log::info('dynamic search - '.$searchterm);
         //Partnumbers
-    	$partnumber = DB::connection(self::$main_db)->select(DB::raw("SELECT '$partNumberId' as id, p.partNumber as label, CONCAT(pm.partTypename, '===', p.PartTerminologyID) as value FROM partNumberInfo p 
+    	$partnumber = DB::connection(self::$main_db)->select("SELECT '$partNumberId' as id, p.partNumber as label, CONCAT(pm.partTypename, '===', p.PartTerminologyID) as value FROM partNumberInfo p 
             JOIN parttype_master pm ON pm.PartTerminologyID=p.PartTerminologyID 
-            WHERE p.partNumber LIKE '%$searchterm%' AND p.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') GROUP BY p.partNumber"));
+            WHERE p.partNumber LIKE :term AND p.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') GROUP BY p.partNumber", ['term' => '%'.$searchterm.'%']);
 
     	if (!empty($partnumber) && count($partnumber) > 0) {
             // Create object for part numbers title
@@ -67,7 +67,13 @@ class DyanamicController extends ResponseController
         //Applications
         
         $searchname_appl = str_replace('-','',$searchterm);
-        $appl_string = str_replace(" ", "%' and REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%", $searchname_appl);
+        $appl_bindings = [];
+        $appl_conditions = [];
+        foreach (explode(' ', $searchname_appl) as $i => $word) {
+            $appl_bindings['appl'.$i] = '%'.$word.'%';
+            $appl_conditions[] = "REPLACE(dsf.YMME_Concatenated,'-','') LIKE :appl".$i;
+        }
+        $appl_string = implode(' and ', $appl_conditions);
         
         // $pro  = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT STRAIGHT_JOIN CONCAT(bv.YearID, '!', bv.MakeID, '!', bv.ModelID, '!', GROUP_CONCAT(DISTINCT eb.EngineBaseID)) as id, CONCAT(CAST(bv.YearID AS char), ' ', TRIM(ma.MakeName), ' ', TRIM(mo.ModelName), ' ', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as label, CONCAT(ids.BaseVehicleID, '===', CAST(bv.YearID AS char), '!', TRIM(ma.MakeName), '!', TRIM(mo.ModelName), '!', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as value 
         //             FROM pgi_web_dynamic_search_flat dsf JOIN pgi_web_dynamic_search_flat_ids ids ON dsf.YMME_ID=ids.YMME_Target_ID 
@@ -80,7 +86,7 @@ class DyanamicController extends ResponseController
         //             WHERE REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%$appl_string%' 
         //             GROUP BY CAST(bv.YearID AS char),TRIM(ma.MakeName),TRIM(mo.ModelName),CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L')) 
         //             ORDER BY CAST(bv.YearID AS char) DESC"));
-        $pro  = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT STRAIGHT_JOIN CONCAT(bv.YearID, '!', bv.MakeID, '!', bv.ModelID, '!', GROUP_CONCAT(DISTINCT eb.EngineBaseID)) as id, CONCAT(CAST(bv.YearID AS char), ' ', TRIM(ma.MakeName), ' ', TRIM(mo.ModelName), ' ', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as label, CONCAT(dsf.BaseVehicleID, '===', CAST(bv.YearID AS char), '!', TRIM(ma.MakeName), '!', TRIM(mo.ModelName), '!', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as value 
+        $pro  = DB::connection(self::$aces_vcdb)->select("SELECT STRAIGHT_JOIN CONCAT(bv.YearID, '!', bv.MakeID, '!', bv.ModelID, '!', GROUP_CONCAT(DISTINCT eb.EngineBaseID)) as id, CONCAT(CAST(bv.YearID AS char), ' ', TRIM(ma.MakeName), ' ', TRIM(mo.ModelName), ' ', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as label, CONCAT(dsf.BaseVehicleID, '===', CAST(bv.YearID AS char), '!', TRIM(ma.MakeName), '!', TRIM(mo.ModelName), '!', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as value 
                     FROM $this->pro.pgi_web_dynamic_search_flat dsf
                     JOIN basevehicle bv ON dsf.BaseVehicleID=bv.BaseVehicleID 
                     JOIN make ma ON bv.MakeID = ma.MakeID 
@@ -88,9 +94,9 @@ class DyanamicController extends ResponseController
                     JOIN engineconfig ec ON dsf.EngineConfigID = ec.EngineConfigID 
                     JOIN enginebase eb ON ec.EngineBaseID = eb.EngineBaseID 
                     LEFT JOIN $this->pro.fueltype_web_display_mappings ft ON ec.FuelTypeID = ft.FuelTypeID 
-                    WHERE REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%$appl_string%' 
+                    WHERE $appl_string 
                     GROUP BY CAST(bv.YearID AS char),TRIM(ma.MakeName),TRIM(mo.ModelName),CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L')) 
-                    ORDER BY CAST(bv.YearID AS char) DESC"));
+                    ORDER BY CAST(bv.YearID AS char) DESC", $appl_bindings);
 
         if (!empty($pro)&& count($pro) > 0) {
             // Create object for applications title
@@ -118,13 +124,13 @@ class DyanamicController extends ResponseController
                         //     WHERE pm.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') AND 
                         //     REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(pm.partIntPartNumber,'-',''),'*',''),' ',''),'_',''),'/','') LIKE '%$searchterm%' 
                         //     GROUP BY pm.partIntPartNumber,i.interchange_name"));
-                        ->select(DB::raw("SELECT '$premiumId' as id, CONCAT(pm.partIntPartNumber, ' ', i.BrandName) as label, CONCAT(pm.partIntPartNumber, '===', i.id) as value 
+                        ->select("SELECT '$premiumId' as id, CONCAT(pm.partIntPartNumber, ' ', i.BrandName) as label, CONCAT(pm.partIntPartNumber, '===', i.id) as value 
                             FROM partInterchange_mapper pm 
                             JOIN Interchangename_brandcode_mapper i ON pm.partIntBrandID=i.BrandID AND pm.partIntSubBrandID <=> i.SubBrandID
                             JOIN partNumberInfo p ON pm.part_id=p.part_id
                             WHERE p.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') AND 
-                            REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(pm.partIntPartNumber,'-',''),'*',''),' ',''),'_',''),'/','') LIKE '%$searchterm%' 
-                            GROUP BY pm.partIntPartNumber,i.BrandName"));
+                            REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(pm.partIntPartNumber,'-',''),'*',''),' ',''),'_',''),'/','') LIKE :term 
+                            GROUP BY pm.partIntPartNumber,i.BrandName", ['term' => '%'.$searchterm.'%']);
 
         if(!empty($premium) && count($premium) > 0) {
             // Create object for competitors title
@@ -160,8 +166,13 @@ class DyanamicController extends ResponseController
         $searchname1 = $searchterm;
         $split_term_array = explode(" ",$searchname1);
 
-        $split_term = str_replace(" ","%' OR partTypename LIKE '%", $searchname1);
-        $parttypename_result = DB::connection(self::$main_db)->select(DB::raw("SELECT partTypename FROM parttype_master WHERE partTypename LIKE '%$split_term%'"));
+        $split_bindings = [];
+        $split_conditions = [];
+        foreach ($split_term_array as $i => $word) {
+            $split_bindings['pt'.$i] = '%'.$word.'%';
+            $split_conditions[] = 'partTypename LIKE :pt'.$i;
+        }
+        $parttypename_result = DB::connection(self::$main_db)->select("SELECT partTypename FROM parttype_master WHERE ".implode(' OR ', $split_conditions), $split_bindings);
 
         if(!empty($parttypename_result) && count($split_term_array) > 1) {
 
@@ -201,8 +212,13 @@ class DyanamicController extends ResponseController
 
                     //get the ids of parttypename which has all the keywords related to partttypename
                     $join_pt_term = implode(" ",$arr_match);
-                    $filtered_term = str_replace(" ","%' AND partTypename LIKE '%", $join_pt_term);
-                    $filtered_result = DB::connection(self::$main_db)->select(DB::raw("SELECT PartTerminologyID as partTypeid FROM parttype_master WHERE partTypename LIKE '%$filtered_term%'"));
+                    $filtered_bindings = [];
+                    $filtered_conditions = [];
+                    foreach (explode(' ', $join_pt_term) as $i => $word) {
+                        $filtered_bindings['pt'.$i] = '%'.$word.'%';
+                        $filtered_conditions[] = 'partTypename LIKE :pt'.$i;
+                    }
+                    $filtered_result = DB::connection(self::$main_db)->select("SELECT PartTerminologyID as partTypeid FROM parttype_master WHERE ".implode(' AND ', $filtered_conditions), $filtered_bindings);
 
                     foreach($filtered_result as $fr) {
                         array_push($final_ptid,$fr->partTypeid);
@@ -216,7 +232,13 @@ class DyanamicController extends ResponseController
                         
 
                         $final_string = str_replace('-','',$final_string);
-                        $appl_string = str_replace(" ", "%' and REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%", $final_string);
+                        $appl_bindings = [];
+                        $appl_conditions = [];
+                        foreach (explode(' ', $final_string) as $i => $word) {
+                            $appl_bindings['appl'.$i] = '%'.$word.'%';
+                            $appl_conditions[] = "REPLACE(dsf.YMME_Concatenated,'-','') LIKE :appl".$i;
+                        }
+                        $appl_string = implode(' and ', $appl_conditions);
 
 
                         // $pro = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT STRAIGHT_JOIN bv.YearID,bv.MakeID,bv.ModelID,ids.BaseVehicleID,GROUP_CONCAT(DISTINCT eb.EngineBaseID) as EngineBaseID,CAST(bv.YearID AS char) as year,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) as model,CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L')) AS engine 
@@ -243,7 +265,7 @@ class DyanamicController extends ResponseController
                         //     WHERE REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%$appl_string%' AND pn.partType IN($ptid) 
                         //     GROUP BY a.BaseVehicleID,eb.Liter 
                         //     ORDER BY CAST(bv.YearID AS char) DESC, TRIM(ma.MakeName), TRIM(mo.ModelName), CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))"));
-                        $pro = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT STRAIGHT_JOIN CONCAT(bv.YearID, '!', bv.MakeID, '!', bv.ModelID, '!', GROUP_CONCAT(DISTINCT eb.EngineBaseID)) as id, CONCAT(CAST(bv.YearID AS char), ' ', TRIM(ma.MakeName), ' ', TRIM(mo.ModelName), ' ', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as label, CONCAT(dsf.BaseVehicleID, '===', CAST(bv.YearID AS char), '!', TRIM(ma.MakeName), '!', TRIM(mo.ModelName), '!', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as value  
+                        $pro = DB::connection(self::$aces_vcdb)->select("SELECT STRAIGHT_JOIN CONCAT(bv.YearID, '!', bv.MakeID, '!', bv.ModelID, '!', GROUP_CONCAT(DISTINCT eb.EngineBaseID)) as id, CONCAT(CAST(bv.YearID AS char), ' ', TRIM(ma.MakeName), ' ', TRIM(mo.ModelName), ' ', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as label, CONCAT(dsf.BaseVehicleID, '===', CAST(bv.YearID AS char), '!', TRIM(ma.MakeName), '!', TRIM(mo.ModelName), '!', CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))) as value  
                             FROM $this->pro.pgi_web_dynamic_search_flat dsf
                             JOIN basevehicle bv ON dsf.BaseVehicleID=bv.BaseVehicleID 
                             JOIN make ma ON bv.MakeID = ma.MakeID 
@@ -252,9 +274,9 @@ class DyanamicController extends ResponseController
                             JOIN enginebase eb ON ec.EngineBaseID = eb.EngineBaseID 
                             LEFT JOIN  $this->pro.fueltype_web_display_mappings ft ON ec.FuelTypeID = ft.FuelTypeID JOIN  $this->pro.applications a ON (dsf.BaseVehicleID=a.BaseVehicleID AND eb.EngineBaseID=a.EngineBaseID)
                             JOIN $this->pro.partNumberInfo pn ON a.part_id=pn.part_id
-                            WHERE REPLACE(dsf.YMME_Concatenated,'-','') LIKE '%$appl_string%' AND pn.PartTerminologyID IN($ptid) 
+                            WHERE $appl_string AND pn.PartTerminologyID IN($ptid) 
                             GROUP BY a.BaseVehicleID,eb.Liter 
-                            ORDER BY CAST(bv.YearID AS char) DESC, TRIM(ma.MakeName), TRIM(mo.ModelName), CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))"));
+                            ORDER BY CAST(bv.YearID AS char) DESC, TRIM(ma.MakeName), TRIM(mo.ModelName), CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'))", $appl_bindings);
 
                             if (!empty($pro) && count($pro) > 0) {
                                 // Create object for applications title
@@ -307,15 +329,16 @@ class DyanamicController extends ResponseController
         $curentMonth    = date('m');
         $curentYear     = date('Y');
         $cnt            = DB::connection(self::$main_db)
-                            ->select(DB::raw("SELECT n_id FROM not_found_applications where missing_search='$searchterm'"));
+                            ->select("SELECT n_id FROM not_found_applications where missing_search=:term", ['term' => $searchterm]);
 
         if(empty($cnt)) {
-            $wpdb = DB::connection(self::$main_db)
-                    ->select(DB::raw("INSERT INTO not_found_applications (n_id,missing_search,app_year,app_month,count_of_app) VALUES ('','$searchterm','$curentYear','$curentMonth','1')"));
+            DB::connection(self::$main_db)
+                    ->insert("INSERT INTO not_found_applications (n_id,missing_search,app_year,app_month,count_of_app) VALUES ('',:term,:year,:month,'1')", ['term' => $searchterm, 'year' => $curentYear, 'month' => $curentMonth]);
         } else {
             $appId = $cnt[0]->n_id;
-            $wpdb = DB::connection(self::$main_db)->select(DB::raw("UPDATE not_found_applications SET count_of_app=count_of_app+1 WHERE n_id='$appId'"));
+            DB::connection(self::$main_db)->update("UPDATE not_found_applications SET count_of_app=count_of_app+1 WHERE n_id=:id", ['id' => $appId]);
         }
+        $wpdb = [];
         return $this->sendResponse($wpdb, 'success');
     }
 

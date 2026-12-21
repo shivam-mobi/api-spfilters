@@ -72,17 +72,21 @@ class ProductController extends ResponseController
         $partTypeCodeArray = array("Oil Filter"=>[5340],"Air Filter"=>[6192],"Cabin Air Filter"=>[6832],"Fuel Filter"=>[6200,6216],"Transmission Filter"=>[8600,10964],"Wiper Blade"=>[8852,11713,47330]);
 
         if($product_type!='') {
+            $yearBindings  = [];
+            $makeBindings  = [];
+            $modelBindings = [];
 
             if($getHiddenMakes!='') {
-                $hiddenMakes = 'and a.MakeID IN('.$getHiddenMakes.')';
+                $hiddenMakes = 'and a.MakeID IN('.$this->bindList('make', $getHiddenMakes, $makeBindings).')';
             }
 
             if($getHiddenModels!='') {
-                $hiddenModels = 'and a.ModelID IN('.$getHiddenModels.')';
+                $hiddenModels = 'and a.ModelID IN('.$this->bindList('model', $getHiddenModels, $modelBindings).')';
             }
 
             if($fromyear != '' && $toyear !='') {
-                $years_between = 'and (a.YearID BETWEEN '.$fromyear.' AND '.$toyear.')';
+                $years_between = 'and (a.YearID BETWEEN :fromyear AND :toyear)';
+                $yearBindings  = ['fromyear' => $fromyear, 'toyear' => $toyear];
             }
 
 
@@ -93,21 +97,21 @@ class ProductController extends ResponseController
                         // JOIN $this->vcdb.make ma ON a.MakeID=ma.MakeID 
                         // WHERE p.partType IN (".implode(",",$partTypeCodeArray[$product_type]).") $years_between  
                         // ORDER BY ma.MakeName asc"));
-                        ->select(DB::raw("SELECT DISTINCT ma.MakeID,ma.MakeName FROM applications a 
+                        ->select("SELECT DISTINCT ma.MakeID,ma.MakeName FROM applications a 
                         JOIN partNumberInfo p  ON a.part_id = p.part_id  
                         JOIN $this->vcdb.make ma ON a.MakeID=ma.MakeID 
                         WHERE p.PartTerminologyID IN (".implode(",",$partTypeCodeArray[$product_type]).") $years_between  
-                        ORDER BY ma.MakeName asc"));
+                        ORDER BY ma.MakeName asc", $yearBindings);
 
             $products["model"] = DB::connection(self::$main_db)
                         // ->select(DB::raw("SELECT DISTINCT m.ModelID,m.ModelName FROM applications a 
                         // JOIN partNumberInfo p  ON a.partnumber = p.partNumber  JOIN $this->vcdb.model m 
                         // ON a.ModelID=m.ModelID  WHERE  p.partType IN (".implode(",",$partTypeCodeArray[$product_type]).") $years_between $hiddenMakes  
                         // ORDER BY m.ModelName asc"));
-                        ->select(DB::raw("SELECT DISTINCT m.ModelID,m.ModelName FROM applications a 
+                        ->select("SELECT DISTINCT m.ModelID,m.ModelName FROM applications a 
                         JOIN partNumberInfo p  ON a.part_id = p.part_id  JOIN $this->vcdb.model m 
                         ON a.ModelID=m.ModelID  WHERE  p.PartTerminologyID IN (".implode(",",$partTypeCodeArray[$product_type]).") $years_between $hiddenMakes  
-                        ORDER BY m.ModelName asc"));
+                        ORDER BY m.ModelName asc", $yearBindings + $makeBindings);
 
             $products["partnumber"] = DB::connection(self::$main_db)
                         // ->select(DB::raw("select p.partnumber from applications a join  $this->vcdb.make ma ON a.MakeID = ma.MakeID 
@@ -115,11 +119,11 @@ class ProductController extends ResponseController
                         // where p.partType in (".implode(",",$partTypeCodeArray[$product_type]).") $years_between $hiddenMakes $hiddenModels  
                         // and p.partnumber not like 'MG%' and p.partnumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') 
                         // group by a.partnumber order by CAST(digits(a.partnumber) as UNSIGNED) desc"));
-                        ->select(DB::raw("SELECT p.partNumber as partnumber from applications a join  $this->vcdb.make ma ON a.MakeID = ma.MakeID 
+                        ->select("SELECT p.partNumber as partnumber from applications a join  $this->vcdb.make ma ON a.MakeID = ma.MakeID 
                         join $this->vcdb.model mo ON a.ModelID = mo.ModelID join partNumberInfo p on a.part_id=p.part_id 
                         where p.PartTerminologyID in (".implode(",",$partTypeCodeArray[$product_type]).") $years_between $hiddenMakes $hiddenModels  
                         and p.partNumber not like 'MG%' and p.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') 
-                        group by p.partNumber order by CAST(digits(p.partNumber) as UNSIGNED) desc"));
+                        group by p.partNumber order by CAST(digits(p.partNumber) as UNSIGNED) desc", $yearBindings + $makeBindings + $modelBindings);
             
             return $products;
         }
@@ -140,31 +144,26 @@ class ProductController extends ResponseController
         $get_hidden_partnumbers = isset($data['partnumbers_selected'])?$data['partnumbers_selected']:'';
 
 
+        $filterBindings = [];
+
         if($fromyear != '' && $toyear !='') {
-            $years_between = 'and (a.YearID BETWEEN '.$fromyear.' AND '.$toyear.')';
+            $years_between = 'and (a.YearID BETWEEN :fromyear AND :toyear)';
+            $filterBindings['fromyear'] = $fromyear;
+            $filterBindings['toyear'] = $toyear;
         } else {
             $years_between = '';
         }
 
         if($get_hidden_makes!='') {
-            $hidden_makes = 'and a.MakeID IN('.$get_hidden_makes.')';
+            $hidden_makes = 'and a.MakeID IN('.$this->bindList('make', $get_hidden_makes, $filterBindings).')';
         }
     
         if($get_hidden_models!='') {
-            $hidden_models = 'and a.ModelID IN('.$get_hidden_models.')';
+            $hidden_models = 'and a.ModelID IN('.$this->bindList('model', $get_hidden_models, $filterBindings).')';
         }
     
         if($get_hidden_partnumbers!='') {
-            $store_pt = explode(",",$get_hidden_partnumbers);
-    
-            //prefix and suffix each partnumber with single quote
-            if(count($store_pt)>1) {
-                $data_pt = "'" . implode("','", $store_pt) . "'";
-            } else {
-                $data_pt="'".$store_pt[0]."'";
-            }
-            // $hidden_partnumbers = 'and p.partnumber IN('.$data_pt.')';
-            $hidden_partnumbers = 'and p.partNumber IN('.$data_pt.')';
+            $hidden_partnumbers = 'and p.partNumber IN('.$this->bindList('pn', $get_hidden_partnumbers, $filterBindings).')';
         }
 
         // $partTypeCodeArray  = array("Oil Filter"=>[1,7,12],"Air Filter"=>[2,13],"Cabin Air Filter"=>[3,16],"Fuel Filter"=>[4],"Transmission Filter"=>[5],"Wiper Blade"=>[8,9,11,15,17]);
@@ -186,7 +185,7 @@ class ProductController extends ResponseController
                     // order by 
                     // (SELECT count(DISTINCT ms.PAName) as c FROM part_attributes_mapper mp join part_attributes_master ms on mp.PAID=ms.PAID 
                     // WHERE mp.partNumber=p.partnumber GROUP BY mp.partNumber) DESC,CAST(digits(a.partnumber) as UNSIGNED) DESC"));
-                    ->select(DB::raw("select p.partNumber as partnumber,a.YearID as year,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) as model,p.PartTerminologyID as partType 
+                    ->select("select p.partNumber as partnumber,a.YearID as year,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) as model,p.PartTerminologyID as partType 
                     from applications a 
                     join  $this->vcdb.make ma ON a.MakeID = ma.MakeID 
                     join $this->vcdb.model mo ON a.ModelID = mo.ModelID 
@@ -195,7 +194,7 @@ class ProductController extends ResponseController
                     and p.partNumber not like 'MG%' and p.partNumber NOT IN('NRC','NSC','NRA','NSA','NRO','NSO','NRF','NSF','NRT','NST','TBA','NR') group by p.partNumber 
                     order by 
                     (SELECT count(DISTINCT ms.PAName) as c FROM part_attributes_mapper mp join part_attributes_master ms on mp.PAID=ms.PAID 
-                    WHERE mp.part_id=p.part_id GROUP BY p.partNumber) DESC,CAST(digits(p.partNumber) as UNSIGNED) DESC"));
+                    WHERE mp.part_id=p.part_id GROUP BY p.partNumber) DESC,CAST(digits(p.partNumber) as UNSIGNED) DESC", $filterBindings);
             
             foreach ($products_result as $products_result1) {
 
@@ -226,9 +225,9 @@ class ProductController extends ResponseController
                         //     WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
                         //     WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
                         //     ELSE 21 END LIMIT 1"));
-                        ->select(DB::raw("SELECT fileName from image_mapper im
+                        ->select("SELECT fileName from image_mapper im
                             JOIN partNumberInfo p ON im.part_id=p.part_id
-                            WHERE p.partNumber='$part' 
+                            WHERE p.partNumber=:part 
                             ORDER BY CASE 
                             WHEN fileName LIKE '%ZZ2_FRO.%' then 1 WHEN fileName LIKE '%P02_.%' then 2
                             WHEN fileName LIKE '%P04_FRO.%' then 3 WHEN fileName LIKE '%P01_BAC.%' then 4
@@ -240,7 +239,7 @@ class ProductController extends ResponseController
                             WHEN fileName LIKE '%-C.%' then 15 WHEN fileName LIKE '%-D.%' then 16
                             WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
                             WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
-                            ELSE 21 END LIMIT 1"));
+                            ELSE 21 END LIMIT 1", ['part' => $part]);
 
 
                     // if(count($productImg) > 0) {
@@ -293,12 +292,12 @@ class ProductController extends ResponseController
                                 // join part_attributes_master ms on mp.PAID=ms.PAID where partNumber='$part' 
                                 // group by ms.PAName 
                                 // order by FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length')DESC"));
-                                ->select(DB::raw("SELECT ms.PAName,mp.value,ms.PAID FROM part_attributes_mapper mp 
+                                ->select("SELECT ms.PAName,mp.value,ms.PAID FROM part_attributes_mapper mp 
                                 join part_attributes_master ms on mp.PAID=ms.PAID
                                 JOIN  partNumberInfo pn ON mp.part_id=pn.part_id
-                                where pn.partNumber='$part' 
+                                where pn.partNumber=:part 
                                 group by ms.PAName 
-                                order by FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length')DESC"));
+                                order by FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length')DESC", ['part' => $part]);
 
                     if(!empty($product_specs)) {
 

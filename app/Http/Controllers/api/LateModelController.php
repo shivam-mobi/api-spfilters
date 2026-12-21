@@ -82,15 +82,15 @@ class LateModelController extends ResponseController
                                 // p.partnumber NOT IN('NSO','NSA','NSC','NSF','NST','NRO','NRA','NRC','NRF','NRT','TBA','NR') 
                                 // GROUP BY a.partnumber 
                                 // ORDER BY CAST(digits(a.partnumber) AS UNSIGNED) DESC"));
-                                ->select(DB::raw("SELECT p.partNumber as partnumber,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) AS model,p.PartTerminologyID as partType 
+                                ->select("SELECT p.partNumber as partnumber,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) AS model,p.PartTerminologyID as partType 
                                 FROM applications a JOIN $this->vcdb.make ma ON a.MakeID = ma.MakeID 
                                 JOIN $this->vcdb.model mo ON a.ModelID = mo.ModelID 
                                 JOIN partNumberInfo p ON a.part_id=p.part_id 
-                                WHERE p.PartTerminologyID IN (".$parttypeid.") AND a.YearID=$year AND 
+                                WHERE p.PartTerminologyID IN (".$parttypeid.") AND a.YearID=:year AND 
                                 p.partNumber NOT LIKE 'MG%' AND 
                                 p.partNumber NOT IN('NSO','NSA','NSC','NSF','NST','NRO','NRA','NRC','NRF','NRT','TBA','NR') 
                                 GROUP BY p.partNumber 
-                                ORDER BY CAST(digits(p.partNumber) AS UNSIGNED) DESC"));
+                                ORDER BY CAST(digits(p.partNumber) AS UNSIGNED) DESC", ['year' => $year]);
 
 
             if(count($get_partnumbers) > 0) {
@@ -124,9 +124,9 @@ class LateModelController extends ResponseController
                         //     WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
                         //     WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
                         //     ELSE 21 END LIMIT 1"));
-                        ->select(DB::raw("SELECT fileName from image_mapper im
+                        ->select("SELECT fileName from image_mapper im
                             JOIN partNumberInfo p ON im.part_id=p.part_id
-                            WHERE p.partNumber='$part' 
+                            WHERE p.partNumber=:part 
                             ORDER BY CASE 
                             WHEN fileName LIKE '%ZZ2_FRO.%' then 1 WHEN fileName LIKE '%P02_.%' then 2
                             WHEN fileName LIKE '%P04_FRO.%' then 3 WHEN fileName LIKE '%P01_BAC.%' then 4
@@ -138,7 +138,7 @@ class LateModelController extends ResponseController
                             WHEN fileName LIKE '%-C.%' then 15 WHEN fileName LIKE '%-D.%' then 16
                             WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
                             WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
-                            ELSE 21 END LIMIT 1"));
+                            ELSE 21 END LIMIT 1", ['part' => $part]);
 
                     // if(count($productImg) > 0) {
                     //     $remoteFileUrl = $this->image_path.$productImg[0]->fileName;

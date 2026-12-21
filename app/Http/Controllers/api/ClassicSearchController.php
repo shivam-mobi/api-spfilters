@@ -207,16 +207,16 @@ class ClassicSearchController extends ResponseController
         //             GROUP BY make,model,engine 
         //             ORDER BY make,model,engine ) as cnt"));
         $count = DB::connection(self::$aces_vcdb)
-            ->select(DB::raw("SELECT COUNT(*) as row_count FROM (SELECT DISTINCT CAST(a.YearID AS char) as year,TRIM(ma.MakeName) as make,a.MakeID,a.ModelID,GROUP_CONCAT(DISTINCT a.EngineBaseID) as EngineBaseID,TRIM(mo.ModelName) as model,CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'), CONCAT(NULLIF(TRIM(`eb`.`Cylinders`), '-'), 'Cyl'), NULLIF(TRIM(`eb`.`BlockType`), '-'),NULLIF(`ft`.`EngineDisplay`, '-')) AS engine,COUNT(a.id) as numberofrec,min(a.YearID) as minyear,max(a.YearID) as maxyear 
+            ->select("SELECT COUNT(*) as row_count FROM (SELECT DISTINCT CAST(a.YearID AS char) as year,TRIM(ma.MakeName) as make,a.MakeID,a.ModelID,GROUP_CONCAT(DISTINCT a.EngineBaseID) as EngineBaseID,TRIM(mo.ModelName) as model,CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'), CONCAT(NULLIF(TRIM(`eb`.`Cylinders`), '-'), 'Cyl'), NULLIF(TRIM(`eb`.`BlockType`), '-'),NULLIF(`ft`.`EngineDisplay`, '-')) AS engine,COUNT(a.id) as numberofrec,min(a.YearID) as minyear,max(a.YearID) as maxyear 
                     FROM $this->pro.applications a JOIN make ma ON a.MakeID = ma.MakeID 
                     JOIN model mo ON a.ModelID = mo.ModelID 
                     JOIN engineconfig ec ON a.EngineConfigID = ec.EngineConfigID 
                     JOIN enginebase eb ON a.EngineBaseID = eb.EngineBaseID 
                     LEFT JOIN $this->pro.fueltype_web_display_mappings ft ON ec.FuelTypeID = ft.FuelTypeID 
                     JOIN $this->pro.partNumberInfo p ON a.part_id=p.part_id
-                    WHERE p.partNumber='$partNumber' 
+                    WHERE p.partNumber=:partNumber 
                     GROUP BY make,model,engine 
-                    ORDER BY make,model,engine ) as cnt"));
+                    ORDER BY make,model,engine ) as cnt", ['partNumber' => $partNumber]);
 
         // return $this->sendResponse($count, 'success');
         return json_encode($count);
@@ -234,14 +234,15 @@ class ClassicSearchController extends ResponseController
             $curentMonth = date('m');
             $curentYear = date('Y');
 
-            $cnt = DB::connection(self::$main_db)->select(DB::raw("SELECT id FROM $colName where app_month='$curentMonth' and app_year='$curentYear' and label='$label'"));
+            $cnt = DB::connection(self::$main_db)->select("SELECT id FROM $colName where app_month=:month and app_year=:year and label=:label", ['month' => $curentMonth, 'year' => $curentYear, 'label' => $label]);
 
             if (empty($cnt[0])) {
-                $wpdb = DB::connection(self::$main_db)->select(DB::raw("INSERT INTO $colName (app_month,app_year,label,label_count) VALUES ('$curentMonth','$curentYear','$label','1')"));
+                DB::connection(self::$main_db)->insert("INSERT INTO $colName (app_month,app_year,label,label_count) VALUES (:month,:year,:label,'1')", ['month' => $curentMonth, 'year' => $curentYear, 'label' => $label]);
             } else {
                 $appId = $cnt[0]->id;
-                $wpdb = DB::connection(self::$main_db)->select(DB::raw("UPDATE $colName SET label_count=label_count+1 WHERE id='$appId'"));
+                DB::connection(self::$main_db)->update("UPDATE $colName SET label_count=label_count+1 WHERE id=:id", ['id' => $appId]);
             }
+            $wpdb = [];
 
             return $this->sendResponse($wpdb, 'success');
         }
@@ -262,16 +263,16 @@ class ClassicSearchController extends ResponseController
             // WHERE a.partnumber='$partNumber' 
             // GROUP BY year,make,model,engine  
             // ORDER BY make,model,engine,year"));
-            ->select(DB::raw("SELECT a.YearID AS year,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) AS model,CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'), CONCAT(NULLIF(TRIM(`eb`.`Cylinders`), '-'), 'Cyl'), NULLIF(TRIM(`eb`.`BlockType`), '-'),NULLIF(`ft`.`EngineDisplay`, '-')) AS engine
+            ->select("SELECT a.YearID AS year,TRIM(ma.MakeName) AS make,TRIM(mo.ModelName) AS model,CONCAT_WS(' ', CONCAT(NULLIF(TRIM(`eb`.`Liter`),'-'), 'L'), CONCAT(NULLIF(TRIM(`eb`.`Cylinders`), '-'), 'Cyl'), NULLIF(TRIM(`eb`.`BlockType`), '-'),NULLIF(`ft`.`EngineDisplay`, '-')) AS engine
                     FROM $this->pro.applications a JOIN make ma ON a.MakeID = ma.MakeID 
                     JOIN model mo ON a.ModelID = mo.ModelID 
                     JOIN engineconfig ec ON a.EngineConfigID = ec.EngineConfigID 
                     JOIN enginebase eb ON a.EngineBaseID = eb.EngineBaseID 
                     LEFT JOIN $this->pro.fueltype_web_display_mappings ft ON ec.FuelTypeID = ft.FuelTypeID 
                     JOIN $this->pro.partNumberInfo p ON a.part_id=p.part_id
-                    WHERE p.partNumber='$partNumber' 
+                    WHERE p.partNumber=:partNumber 
                     GROUP BY year,make,model,engine  
-                    ORDER BY make,model,engine,year"));
+                    ORDER BY make,model,engine,year", ['partNumber' => $partNumber]);
 
 
 
@@ -374,11 +375,11 @@ class ClassicSearchController extends ResponseController
             // ->select(DB::raw("SELECT ms.PAName,mp.value,ms.PAID FROM part_attributes_mapper mp 
             // LEFT JOIN part_attributes_master ms ON ms.PAID=mp.PAID WHERE partNumber='$partNumber' 
             // GROUP BY ms.PAName ORDER BY FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length')DESC"));
-            ->select(DB::raw("SELECT ms.PAName,mp.value,ms.PAID FROM part_attributes_mapper mp 
+            ->select("SELECT ms.PAName,mp.value,ms.PAID FROM part_attributes_mapper mp 
                     LEFT JOIN part_attributes_master ms ON ms.PAID=mp.PAID
                     JOIN partNumberInfo p ON mp.part_id=p.part_id
-                    WHERE p.partNumber='$partNumber' 
-                    GROUP BY ms.PAID ORDER BY FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length') DESC"));
+                    WHERE p.partNumber=:partNumber 
+                    GROUP BY ms.PAID ORDER BY FIELD(ms.PAName,'Shape','Gasket Material','Anti-Drain Back Valve','Thread Size','Bypass Relief Valve','Burst Pressure','Micron Rating','Gasket Thickness','Gasket Outside Diameter','Gasket Inside Diameter','Outside Diameter','Height','Width','Length','Side C Length','Side B Length','Side A Length') DESC", ['partNumber' => $partNumber]);
 
 
         $PAID = array(14, 19, 24, 25, 31, 522, 531, 534, 568, 569, 570, 576, 577, 578, 579, 1908, 1172, 9001, 9035, 9036);
@@ -534,9 +535,9 @@ class ClassicSearchController extends ResponseController
             //     WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
             //     WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
             //     ELSE 21 END"));
-            ->select(DB::raw("SELECT img_id,p.partNumber,im.fileName from image_mapper im
+            ->select("SELECT img_id,p.partNumber,im.fileName from image_mapper im
                     JOIN partNumberInfo p ON im.part_id=p.part_id
-                    WHERE p.partNumber='$partNumber'
+                    WHERE p.partNumber=:partNumber
                     GROUP BY im.fileName
                     ORDER BY CASE 
                     WHEN fileName LIKE '%ZZ2_FRO.%' then 1 WHEN fileName LIKE '%P02_.%' then 2
@@ -549,7 +550,7 @@ class ClassicSearchController extends ResponseController
                     WHEN fileName LIKE '%-C.%' then 15 WHEN fileName LIKE '%-D.%' then 16
                     WHEN fileName LIKE '%-G.%' then 17 WHEN fileName LIKE '%-H.%' then 18
                     WHEN fileName LIKE '%-K.%' then 19 WHEN fileName LIKE '%-I.%' then 20
-                    ELSE 21 END"));
+                    ELSE 21 END", ['partNumber' => $partNumber]);
 
 
         // if(!empty($imageInfo)) {
@@ -592,10 +593,10 @@ class ClassicSearchController extends ResponseController
         // $results["package"]=DB::connection(self::$main_db)
         //         ->select(DB::raw("SELECT height,width,length,weight FROM package WHERE partNumber='$partNumber'"));
         $results["package"] = DB::connection(self::$main_db)
-            ->select(DB::raw("SELECT height,width,length,weight 
+            ->select("SELECT height,width,length,weight 
             FROM package
             JOIN partNumberInfo pni ON package.part_id = pni.part_id
-            WHERE pni.partNumber='$partNumber' GROUP BY pni.partNumber"));
+            WHERE pni.partNumber=:partNumber GROUP BY pni.partNumber", ['partNumber' => $partNumber]);
 
         return $this->sendResponse($results, 'success');
     }
@@ -609,6 +610,7 @@ class ClassicSearchController extends ResponseController
         $prevqualifier = [];
         $qualifierlist = "";
         $qualifierspe = "";
+        $qualBindings = [];
 
         $store_upcoming = array_unique(explode(",", $qualifier_id));
         $store_upcoming_name = array_unique(explode(",", urldecode($qualifier_name)));
@@ -623,7 +625,10 @@ class ClassicSearchController extends ResponseController
                 $qualifierspe .= ",CONCAT_WS(',',";
                 foreach ($store_upcoming as $value) {
                     $qual = explode(":", $value);
-                    $where_clause[] = " and (a." . $qual[0] . "=" . $qual[1] . " OR a." . $qual[0] . " IS NULL)";
+                    $qual[0] = $this->safeColumn($qual[0]);
+                    $qualKey = 'q' . count($qualBindings);
+                    $qualBindings[$qualKey] = $qual[1];
+                    $where_clause[] = " and (a." . $qual[0] . "=:" . $qualKey . " OR a." . $qual[0] . " IS NULL)";
                     $prevqualifier[] = "GROUP_CONCAT(CONCAT('" . $qual[0] . ":', IFNULL(a." . $qual[0] . ",'')))";
                 }
                 $qualifierspe .= implode(",", $prevqualifier);
@@ -631,13 +636,19 @@ class ClassicSearchController extends ResponseController
                 $qualifierlist = implode($where_clause);
             } else {
                 $qual = explode(":", $store_upcoming[0]);
-                $qualifierlist = " and (a." . $qual[0] . "=" . $qual[1] . " OR a." . $qual[0] . " IS NULL)";
+                $qual[0] = $this->safeColumn($qual[0]);
+                $qualBindings['q0'] = $qual[1];
+                $qualifierlist = " and (a." . $qual[0] . "=:q0 OR a." . $qual[0] . " IS NULL)";
                 $qualifierspe = ",CONCAT_WS(',',";
                 $qualifierspe .= "GROUP_CONCAT(CONCAT('" . $qual[0] . ":', IFNULL(a." . $qual[0] . ",'')))";
                 $qualifierspe .= ") as f";
                 $prevqualifier[] = $qual[0];
             }
         }
+
+        $bindings = ['baseVehicleId' => $baseVehicleId];
+        $engineIn = $this->bindList('engine', $engineId, $bindings);
+        $bindings += $qualBindings;
 
         $results["partTypeArray"] = DB::connection(self::$main_db)
             // ->select(DB::raw("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
@@ -682,7 +693,7 @@ class ClassicSearchController extends ResponseController
             // join parttype_master pm on p.partType=pm.partTypeid 
             // WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)".$qualifierlist." and pm.partCategoryid='1' 
             // group by p.partNumber order by FIELD(partTypeid,1,12,2,3,16,4,5) ASC,q DESC"));
-            ->select(DB::raw("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -722,8 +733,8 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.WheelBaseID,'')))) as q,p.PartTerminologyID as partType,pm.partTypename,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM partNumberInfo p left join applications a on p.part_id=a.part_id 
                     join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " and pm.partCategoryid='1' 
-                    group by p.partNumber order by pm.partTypeOrder ASC,q DESC"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " and pm.partCategoryid='1' 
+                    group by p.partNumber order by pm.partTypeOrder ASC,q DESC", $bindings);
 
 
         $results["CapsAndPlugsArray"] = DB::connection(self::$main_db)
@@ -769,7 +780,7 @@ class ClassicSearchController extends ResponseController
             // join parttype_master pm on p.partType=pm.partTypeid 
             // WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)".$qualifierlist." and pm.partCategoryid='2' 
             // group by p.partNumber"));
-            ->select(DB::raw("SELECT p.partNumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT p.partNumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -809,8 +820,8 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.WheelBaseID,'')))) as q,p.PartTerminologyID as partType,pm.partTypename,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM partNumberInfo p left join applications a on p.part_id=a.part_id 
                     join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " and pm.partCategoryid='2' 
-                    group by p.partNumber"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " and pm.partCategoryid='2' 
+                    group by p.partNumber", $bindings);
 
         $results["WiperBlades"] = DB::connection(self::$main_db)
             // ->select(DB::raw("SELECT DISTINCT a.partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
@@ -855,7 +866,7 @@ class ClassicSearchController extends ResponseController
             // join parttype_master pm on a.partType=pm.partTypeid join partsubtype_master psm on a.partSubtype=psm.partSubtypeid 
             // WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)".$qualifierlist." and a.partSubtype IN(1,2,3,4) and pm.partCategoryid='3' 
             // GROUP by p.partNumber,pm.partTypename ORDER BY a.partSubtype,FIELD(pm.partTypename,'Rear Blade','Passenger Side','Driver Side')DESC"));
-            ->select(DB::raw("SELECT DISTINCT p.PartTerminologyID as partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT DISTINCT p.PartTerminologyID as partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -897,12 +908,12 @@ class ClassicSearchController extends ResponseController
                     JOIN positions ps ON a.PositionID = ps.PositionID
                     join partNumberInfo p on a.part_id=p.part_id 
                     join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " and pm.partCategoryid='3' 
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " and pm.partCategoryid='3' 
                     GROUP by p.partNumber, ps.PositionID
-                    ORDER BY FIELD(ps.PositionID,30,104,22,103)DESC"));
+                    ORDER BY FIELD(ps.PositionID,30,104,22,103)DESC", $bindings);
 
 
-        $fueltyeparray = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT FuelTypeName FROM `fueltype`"));
+        $fueltyeparray = DB::connection(self::$aces_vcdb)->select("SELECT FuelTypeName FROM `fueltype`");
         $store_fueltyename = [];
 
         foreach ($fueltyeparray as $fueltyeparray1) {
@@ -918,19 +929,16 @@ class ClassicSearchController extends ResponseController
         }
 
         if (count($get_engine_name) > 0) {
-            if (count($get_engine_name) > 1) {
-                $query_parts = array();
-                $string = 'a.engine LIKE ';
-                foreach ($get_engine_name as $ge) {
-                    $query_parts[] = "'%" . $ge . "%'";
-                }
-                $string .= implode(' OR a.engine LIKE ', $query_parts);
-            } else {
-                $string = "a.engine LIKE '%" . $get_engine_name[0] . "%'";
+            $fluidBindings = $bindings;
+            $query_parts = array();
+            foreach (array_values($get_engine_name) as $i => $ge) {
+                $fluidBindings['fuel' . $i] = '%' . $ge . '%';
+                $query_parts[] = 'a.engine LIKE :fuel' . $i;
             }
+            $string = implode(' OR ', $query_parts);
 
             $results["Fluids"] = DB::connection(self::$main_db)
-                ->select(DB::raw("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+                ->select("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -969,11 +977,11 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                     IFNULL(a.WheelBaseID,'')))) as q,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,fm.partTypename,a.partTypeid,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM `applications3` a JOIN `fluids_parttype_master` fm ON a.partTypeid=fm.partTypeid 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " AND ($string) 
-                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " AND ($string) 
+                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename", $fluidBindings);
         } else {
             $results["Fluids"] = DB::connection(self::$main_db)
-                ->select(DB::raw("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+                ->select("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1012,8 +1020,8 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                     IFNULL(a.WheelBaseID,'')))) as q,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,fm.partTypename,a.partTypeid,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM `applications3` a JOIN `fluids_parttype_master` fm ON a.partTypeid=fm.partTypeid 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " 
-                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " 
+                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename", $bindings);
         }
 
         return $this->sendResponse($results, 'success');
@@ -1037,12 +1045,16 @@ class ClassicSearchController extends ResponseController
 
         $qualifierlist = "";
         $qualifierspe = "";
+        $qualBindings = [];
         if ($store_upcoming[0] != "noqualifier") {
             if (count($store_upcoming) > 1) {
                 $qualifierspe .= ",CONCAT_WS(',',";
                 foreach ($store_upcoming as $value) {
                     $qual = explode(":", $value);
-                    $where_clause[] = " and (a." . $qual[0] . "=" . $qual[1] . " OR a." . $qual[0] . " IS NULL)";
+                    $qual[0] = $this->safeColumn($qual[0]);
+                    $qualKey = 'q' . count($qualBindings);
+                    $qualBindings[$qualKey] = $qual[1];
+                    $where_clause[] = " and (a." . $qual[0] . "=:" . $qualKey . " OR a." . $qual[0] . " IS NULL)";
                     $prevqualifier[] = "GROUP_CONCAT(CONCAT('" . $qual[0] . ":', IFNULL(a." . $qual[0] . ",'')))";
                 }
                 $qualifierspe .= implode(",", $prevqualifier);
@@ -1050,13 +1062,19 @@ class ClassicSearchController extends ResponseController
                 $qualifierlist = implode($where_clause);
             } else {
                 $qual = explode(":", $store_upcoming[0]);
-                $qualifierlist = " and (a." . $qual[0] . "=" . $qual[1] . " OR a." . $qual[0] . " IS NULL)";
+                $qual[0] = $this->safeColumn($qual[0]);
+                $qualBindings['q0'] = $qual[1];
+                $qualifierlist = " and (a." . $qual[0] . "=:q0 OR a." . $qual[0] . " IS NULL)";
                 $qualifierspe = ",CONCAT_WS(',',";
                 $qualifierspe .= "GROUP_CONCAT(CONCAT('" . $qual[0] . ":', IFNULL(a." . $qual[0] . ",'')))";
                 $qualifierspe .= ") as f";
                 $prevqualifier[] = $qual[0];
             }
         }
+
+        $bindings = ['baseVehicleId' => $baseVehicleId];
+        $engineIn = $this->bindList('engine', $engineId, $bindings);
+        $bindings += $qualBindings;
 
         $results["partTypeArray"] = DB::connection(self::$main_db)
             // ->select(DB::raw("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
@@ -1101,7 +1119,7 @@ class ClassicSearchController extends ResponseController
             // join parttype_master pm on p.partType=pm.partTypeid WHERE a.BaseVehicleID=$baseVehicleId 
             // and a.EngineBaseID IN($engineId)".$qualifierlist." and pm.partCategoryid='1' 
             // group by p.partNumber order by FIELD(partTypeid,1,12,2,3,16,4,5) ASC,f DESC"));
-            ->select(DB::raw("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT distinct(p.partNumber),CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                 IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                 IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                 IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1140,9 +1158,9 @@ class ClassicSearchController extends ResponseController
                 IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                 IFNULL(a.WheelBaseID,'')))) as q,p.PartTerminologyID as partType,pm.partTypename,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                 FROM partNumberInfo p left join applications a on p.part_id=a.part_id 
-                join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID WHERE a.BaseVehicleID=$baseVehicleId 
-                and a.EngineBaseID IN($engineId)" . $qualifierlist . " and pm.partCategoryid='1' 
-                group by p.partNumber order by pm.partTypeOrder ASC,q DESC"));
+                join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID WHERE a.BaseVehicleID=:baseVehicleId 
+                and a.EngineBaseID IN($engineIn)" . $qualifierlist . " and pm.partCategoryid='1' 
+                group by p.partNumber order by pm.partTypeOrder ASC,q DESC", $bindings);
 
         $results["CapsAndPlugsArray"] = DB::connection(self::$main_db)
             // ->select(DB::raw("SELECT p.partNumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
@@ -1186,7 +1204,7 @@ class ClassicSearchController extends ResponseController
             // FROM partNumberInfo p left join applications a on p.partNumber=a.partnumber 
             // join parttype_master pm on p.partType=pm.partTypeid WHERE a.BaseVehicleID=$baseVehicleId 
             // and a.EngineBaseID IN($engineId)".$qualifierlist." and pm.partCategoryid='2' group by p.partNumber"));
-            ->select(DB::raw("SELECT p.partNumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT p.partNumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                 IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                 IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                 IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1225,8 +1243,8 @@ class ClassicSearchController extends ResponseController
                 IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                 IFNULL(a.WheelBaseID,'')))) as q,p.PartTerminologyID as partType,pm.partTypename,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                 FROM partNumberInfo p left join applications a on p.part_id=a.part_id 
-                join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID WHERE a.BaseVehicleID=$baseVehicleId 
-                and a.EngineBaseID IN($engineId)" . $qualifierlist . " and pm.partCategoryid='2' group by p.partNumber"));
+                join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID WHERE a.BaseVehicleID=:baseVehicleId 
+                and a.EngineBaseID IN($engineIn)" . $qualifierlist . " and pm.partCategoryid='2' group by p.partNumber", $bindings);
 
         $results["WiperBlades"] = DB::connection(self::$main_db)
             // ->select(DB::raw("SELECT DISTINCT a.partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
@@ -1272,7 +1290,7 @@ class ClassicSearchController extends ResponseController
             // WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)".$qualifierlist." 
             // and a.partSubtype IN(1,2,3,4) and pm.partCategoryid='3' GROUP by p.partNumber,pm.partTypename
             // ORDER BY a.partSubtype,FIELD(pm.partTypename,'Rear Blade','Passenger Side','Driver Side')DESC"));
-            ->select(DB::raw("SELECT DISTINCT p.PartTerminologyID as partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+            ->select("SELECT DISTINCT p.PartTerminologyID as partType,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                 IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                 IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                 IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1314,11 +1332,11 @@ class ClassicSearchController extends ResponseController
                 JOIN positions ps ON a.PositionID = ps.PositionID
                 join partNumberInfo p on a.part_id=p.part_id 
                 join parttype_master pm on p.PartTerminologyID=pm.PartTerminologyID 
-                WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " 
+                WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " 
                 and pm.partCategoryid='3' GROUP by p.partNumber, ps.PositionID
-                ORDER BY FIELD(ps.PositionID,30,104,22,103)DESC"));
+                ORDER BY FIELD(ps.PositionID,30,104,22,103)DESC", $bindings);
 
-        $fueltyeparray = DB::connection(self::$aces_vcdb)->select(DB::raw("SELECT FuelTypeName FROM `fueltype`"));
+        $fueltyeparray = DB::connection(self::$aces_vcdb)->select("SELECT FuelTypeName FROM `fueltype`");
         $store_fueltyename = [];
 
         foreach ($fueltyeparray as $fueltyeparray1) {
@@ -1336,19 +1354,16 @@ class ClassicSearchController extends ResponseController
         }
 
         if (count($get_engine_name) > 0) {
-            if (count($get_engine_name) > 1) {
-                $query_parts = array();
-                $string = 'a.engine LIKE ';
-                foreach ($get_engine_name as $ge) {
-                    $query_parts[] = "'%" . $ge . "%'";
-                }
-                $string .= implode(' OR a.engine LIKE ', $query_parts);
-            } else {
-                $string = "a.engine LIKE '%" . $get_engine_name[0] . "%'";
+            $fluidBindings = $bindings;
+            $query_parts = array();
+            foreach (array_values($get_engine_name) as $i => $ge) {
+                $fluidBindings['fuel' . $i] = '%' . $ge . '%';
+                $query_parts[] = 'a.engine LIKE :fuel' . $i;
             }
+            $string = implode(' OR ', $query_parts);
 
             $results["Fluids"] = DB::connection(self::$main_db)
-                ->select(DB::raw("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+                ->select("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1387,11 +1402,11 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                     IFNULL(a.WheelBaseID,'')))) as q,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,fm.partTypename,a.partTypeid,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM `applications3` a JOIN `fluids_parttype_master` fm ON a.partTypeid=fm.partTypeid 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " AND ($string) 
-                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " AND ($string) 
+                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename", $fluidBindings);
         } else {
             $results["Fluids"] = DB::connection(self::$main_db)
-                ->select(DB::raw("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
+                ->select("SELECT DISTINCT a.partnumber,CONCAT_WS(',',GROUP_CONCAT(CONCAT('FuelTypeID:', 
                     IFNULL(a.FuelTypeID,''))),GROUP_CONCAT(CONCAT('AspirationID:', 
                     IFNULL(a.AspirationID,''))),GROUP_CONCAT(CONCAT('DriveTypeID:', 
                     IFNULL(a.DriveTypeID,''))),GROUP_CONCAT(CONCAT('EngineVINID:', 
@@ -1430,8 +1445,8 @@ class ClassicSearchController extends ResponseController
                     IFNULL(a.TransmissionMfrCodeID,''))),GROUP_CONCAT(CONCAT('WheelBaseID:', 
                     IFNULL(a.WheelBaseID,'')))) as q,GROUP_CONCAT(DISTINCT a.note SEPARATOR '; ') as note_merged,a.note,fm.partTypename,a.partTypeid,a.BaseVehicleID,a.EngineBaseID $qualifierspe 
                     FROM `applications3` a JOIN `fluids_parttype_master` fm ON a.partTypeid=fm.partTypeid 
-                    WHERE a.BaseVehicleID=$baseVehicleId and a.EngineBaseID IN($engineId)" . $qualifierlist . " 
-                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename"));
+                    WHERE a.BaseVehicleID=:baseVehicleId and a.EngineBaseID IN($engineIn)" . $qualifierlist . " 
+                    GROUP BY a.partnumber,fm.partTypename ORDER BY fm.partTypename", $bindings);
         }
         return $this->sendResponse($results, 'success');
     }

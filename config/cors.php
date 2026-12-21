@@ -19,7 +19,10 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['*'],
+    'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', env(
+        'CORS_ALLOWED_ORIGINS',
+        'https://spfilters.com,https://www.spfilters.com,https://apis.spfilters.com,https://spfilters.mobikasa.net,https://api-spfilters.mobikasa.net'
+    ))))),
 
     'allowed_origins_patterns' => [],
 

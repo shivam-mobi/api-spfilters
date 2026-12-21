@@ -1,22 +1,47 @@
 <?php
 
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\api\{ClassicSearchController, ProductController, LateModelController, DyanamicController, QualifierControllerMain, StatisticsController};
+use App\Http\Controllers\api\{ClassicSearchController, ProductController, LateModelController, DyanamicController, QualifierControllerMain};
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| contains the "web" middleware group. Now create something great!
-|
-*/
+Route::redirect('/', '/login');
 
-Route::get('/', function () {
-    return view('welcome');
+// Serve Vite build assets on AWS Lambda (no Nginx/Apache in front of public/).
+Route::get('/build/assets/{file}', function (string $file) {
+    $path = public_path('build/assets/'.$file);
+
+    abort_unless(is_file($path), 404);
+
+    $mime = match (pathinfo($path, PATHINFO_EXTENSION)) {
+        'css' => 'text/css; charset=utf-8',
+        'js', 'mjs' => 'application/javascript; charset=utf-8',
+        'svg' => 'image/svg+xml',
+        'woff2' => 'font/woff2',
+        'woff' => 'font/woff',
+        'png' => 'image/png',
+        'jpg', 'jpeg' => 'image/jpeg',
+        default => 'application/octet-stream',
+    };
+
+    return response(file_get_contents($path), 200, [
+        'Content-Type' => $mime,
+        'Cache-Control' => 'public, max-age=31536000, immutable',
+    ]);
+})->where('file', '[A-Za-z0-9._-]+')->withoutMiddleware(['web']);
+
+Route::middleware('auth')->group(function () {
+    Route::redirect('/dashboard', '/send-notifications')->name('dashboard');
+
+    Route::get('/send-notifications', [NotificationController::class, 'create'])->name('notifications.create');
+    Route::post('/send-notifications', [NotificationController::class, 'store'])->name('notifications.store');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
+
+require __DIR__.'/auth.php';
 
 Route::get('allyears', [ProductController::class,'getAllYears']);
 Route::get('lateyears', [LateModelController::class,'index']);
@@ -48,11 +73,3 @@ Route::get('qualifierCollection/{baseVehicleID}/{engineID}/{qualifierSelected}/{
 Route::post('postContactForm', [ClassicSearchController::class,'postContactForm']);
 Route::post('allmakemodel', [ProductController::class,'allMakeModel']);
 Route::post('allproducts', [ProductController::class,'allProducts']);
-
-Route::get('/send_notifications', function () {
-    return view('send_notifications');
-});
-
-Route::get('getDeviceTokens', [StatisticsController::class, 'get_device_tokens']);
-
-Route::get('getBearerToken', [StatisticsController::class, 'get_bearer_token']);

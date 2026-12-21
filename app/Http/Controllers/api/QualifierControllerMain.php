@@ -68,27 +68,31 @@ class QualifierControllerMain extends Controller
         $store_upcoming     = array_unique(explode(",",$qualifierSelected));
 
         $qualifierlist="";
+        $qualBindings=[];
         if($store_upcoming[0]!="noqualifier") {
 
             if(count($store_upcoming)>1) {
                 foreach ($store_upcoming as $value) {
                 $qual=explode(":",$value);
                 
-                $where_clause[]=" AND ".$qualifier_main_table[$qual[0]]."=".$qual[1];
+                $qualKey='q'.count($qualBindings);
+                $qualBindings[$qualKey]=$qual[1];
+                $where_clause[]=" AND ".$qualifier_main_table[$qual[0]]."=:".$qualKey;
                 
                 $prevqualifier[]=$qual[0];
                 }
                 $qualifierlist=implode(" ",$where_clause);
             } else {
                 $qual=explode(":",$qualifierSelected);
-                $qualifierlist=" AND ".$qualifier_main_table[$qual[0]]."=".$qual[1];
+                $qualBindings['q0']=$qual[1];
+                $qualifierlist=" AND ".$qualifier_main_table[$qual[0]]."=:q0";
                 $prevqualifier[]=$qual[0];
             }        
         }
 
         $fueltype_table         = 'fueltype'; 
         $fluids_from_query      = [];
-        $fluids_parttype1       = DB::connection(self::$main_db)->select(DB::raw("SELECT partTypeid FROM `fluids_parttype_master`"));
+        $fluids_parttype1       = DB::connection(self::$main_db)->select("SELECT partTypeid FROM `fluids_parttype_master`");
         
         foreach($fluids_parttype1 as $fluids_parttype_d) {
             array_push($fluids_from_query,$fluids_parttype_d->partTypeid);
@@ -420,32 +424,43 @@ class QualifierControllerMain extends Controller
                 EOT;
         }
 
+        $baseBindings = ['baseVehicleId' => $baseVehicleId];
+        $engineIn = $this->bindList('engine', $engineId, $baseBindings);
+        $normalBindings = [];
+        $fluidBindings = [];
+        if($save_normal_pt_string!="") {
+            $save_normal_pt_string = $this->bindList('pt', $save_normal_pt_string, $normalBindings);
+        }
+        if($save_fluis_pt_string!="") {
+            $save_fluis_pt_string = $this->bindList('fpt', $save_fluis_pt_string, $fluidBindings);
+        }
+
         if(in_array("11",$explode_part) || in_array("15",$explode_part) || in_array("17",$explode_part)) {
             if($save_fluis_pt_string!="" && $save_normal_pt_string!="") { // both need more info clicked (for fluids and caps/wiper/filters)
                 // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.partnumber=pi.partNumber  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND (pi.partType IN(1,2,3,12,16".','.$save_normal_pt_string.") OR a.partSubtype=".$partsubtype.") AND af.partTypeid IN (".$save_fluis_pt_string.")"));
-                $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND pi.PartTerminologyID IN(5340,6192,6832".','.$save_normal_pt_string.") AND af.partTypeid IN (".$save_fluis_pt_string.")"));
+                $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=:baseVehicleId AND a.EngineBaseID IN($engineIn) AND pi.PartTerminologyID IN(5340,6192,6832".','.$save_normal_pt_string.") AND af.partTypeid IN (".$save_fluis_pt_string.")", $baseBindings + $normalBindings + $fluidBindings);
             } elseif ($save_fluis_pt_string!="" && $save_normal_pt_string=="") {// only first fluids need more info clicked
                 // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.partnumber=pi.partNumber  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND (pi.partType IN(1,2,3,12,16) OR a.partSubtype=".$partsubtype.") AND af.partTypeid IN (".$save_fluis_pt_string.")"));
-                $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND pi.PartTerminologyID IN(5340,6192,6832) AND af.partTypeid IN (".$save_fluis_pt_string.")"));
+                $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=:baseVehicleId AND a.EngineBaseID IN($engineIn) AND pi.PartTerminologyID IN(5340,6192,6832) AND af.partTypeid IN (".$save_fluis_pt_string.")", $baseBindings + $fluidBindings);
             } else {// only first caps/wiper/filters need more info clicked
                 // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a  JOIN partNumberInfo pi ON a.partnumber=pi.partNumber  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND (pi.partType IN(1,2,3,12,16".','.$save_normal_pt_string.") OR a.partSubtype=".$partsubtype.")"));
-                $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a  JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND pi.PartTerminologyID IN(5340,6192,6832".','.$save_normal_pt_string.")"));
+                $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a  JOIN partNumberInfo pi ON a.part_id=pi.part_id  WHERE a.BaseVehicleID=:baseVehicleId AND a.EngineBaseID IN($engineIn) AND pi.PartTerminologyID IN(5340,6192,6832".','.$save_normal_pt_string.")", $baseBindings + $normalBindings);
             }
         } else {
             if($parttype!="") {
                 if($save_fluis_pt_string!="" && $save_normal_pt_string!="" ) {// both need more info clicked (for fluids and caps/wiper/filters)
                     // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.partnumber=pi.partNumber join parttype_master pm on pi.partType=pm.partTypeid JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=$baseVehicleId AND af.EngineBaseID IN($engineId) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.partTypeid IN (1,2,3,7,12,13,16".','.$save_normal_pt_string.")"));
-                    $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=$baseVehicleId AND af.EngineBaseID IN($engineId) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.PartTerminologyID IN (5340,6192,6832".','.$save_normal_pt_string.")"));
+                    $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=:baseVehicleId AND af.EngineBaseID IN($engineIn) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.PartTerminologyID IN (5340,6192,6832".','.$save_normal_pt_string.")", $baseBindings + $normalBindings + $fluidBindings);
                 } elseif ($save_fluis_pt_string!="" && $save_normal_pt_string=="") {
                     // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.partnumber=pi.partNumber join parttype_master pm on pi.partType=pm.partTypeid JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=$baseVehicleId AND af.EngineBaseID IN($engineId) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.partTypeid IN (1,2,3,7,12,13,16)"));
-                    $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=$baseVehicleId AND af.EngineBaseID IN($engineId) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.PartTerminologyID IN (5340,6192,6832)"));       
+                    $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID JOIN applications3 af ON a.BaseVehicleID=af.BaseVehicleID AND a.EngineBaseID=af.EngineBaseID WHERE af.BaseVehicleID=:baseVehicleId AND af.EngineBaseID IN($engineIn) AND af.partTypeid IN (".$save_fluis_pt_string.") AND pm.PartTerminologyID IN (5340,6192,6832)", $baseBindings + $fluidBindings);       
                 } else {// only first caps/wiper/filters need more info clicked
                     // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.partnumber=pi.partNumber join parttype_master pm on pi.partType=pm.partTypeid  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND  pm.partTypeid IN (1,2,3,7,12,13,16".','.$save_normal_pt_string.")"));
-                    $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND  pm.PartTerminologyID IN (5340,6192,6832".','.$save_normal_pt_string.")"));
+                    $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID  WHERE a.BaseVehicleID=:baseVehicleId AND a.EngineBaseID IN($engineIn) AND  pm.PartTerminologyID IN (5340,6192,6832".','.$save_normal_pt_string.")", $baseBindings + $normalBindings);
                 }
             } else {
                 // $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.partnumber=pi.partNumber join parttype_master pm on pi.partType=pm.partTypeid  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND  pm.partTypeid IN (1,2,3,7,12,13,16)"));
-                $results= DB::connection(self::$main_db)->select(DB::raw($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID  WHERE a.BaseVehicleID=$baseVehicleId AND a.EngineBaseID IN($engineId) AND  pm.PartTerminologyID IN (5340,6192,6832)"));  
+                $results= DB::connection(self::$main_db)->select($data_qualifiers_select ." FROM $this->pro.applications a JOIN partNumberInfo pi ON a.part_id=pi.part_id join parttype_master pm on pi.PartTerminologyID=pm.PartTerminologyID  WHERE a.BaseVehicleID=:baseVehicleId AND a.EngineBaseID IN($engineIn) AND  pm.PartTerminologyID IN (5340,6192,6832)", $baseBindings);  
             }
         }
 
@@ -503,7 +518,7 @@ class QualifierControllerMain extends Controller
                     $vcdb_qualifiers_select = $vcdb_qualifiers_select . ' ' . $vcdb_table_joins[$table];
                 }
 
-                $vcdb_qualifiers_select= DB::connection(self::$aces_vcdb)->select(DB::raw($vcdb_qualifiers_select . ' WHERE vehicle.BaseVehicleID ='.$baseVehicleId.'  AND engineconfig.EngineBaseID IN('.$engineId.')'.$qualifierlist));
+                $vcdb_qualifiers_select= DB::connection(self::$aces_vcdb)->select($vcdb_qualifiers_select . ' WHERE vehicle.BaseVehicleID =:baseVehicleId  AND engineconfig.EngineBaseID IN('.$engineIn.')'.$qualifierlist, $baseBindings + $qualBindings);
 
                 if(empty($vcdb_qualifiers_select)) {
                     $f = "fail";

@@ -11,9 +11,6 @@ use App\Http\Controllers\api\ResponseController as ResponseController;
 
 use Illuminate\Support\Facades\{DB, Log};
 
-use Storage;
-use Google\Auth\Credentials\ServiceAccountCredentials;
-
 
 
 
@@ -47,17 +44,18 @@ class StatisticsController extends ResponseController
                     $col_name = 'vin_lookups';
                 }
                 
-                $cnt = DB::connection(self::$main_db)->select(DB::raw("SELECT id,".$col_name." FROM lookups_statistics_app where app_year='$curentYear' and app_month='$curentMonth'"));
+                $cnt = DB::connection(self::$main_db)->select("SELECT id,".$col_name." FROM lookups_statistics_app where app_year=:year and app_month=:month", ['year' => $curentYear, 'month' => $curentMonth]);
 
                 if(empty($cnt)) {
-                    $wpdb = DB::connection(self::$main_db)->select(DB::raw("INSERT INTO lookups_statistics_app (app_year,app_month,".$col_name.") VALUES ($curentYear,$curentMonth,1)"));
+                    DB::connection(self::$main_db)->insert("INSERT INTO lookups_statistics_app (app_year,app_month,".$col_name.") VALUES (:year,:month,1)", ['year' => $curentYear, 'month' => $curentMonth]);
                 }
                 else {
                     $get_id = $cnt[0]->id;
                     $count=$cnt[0]->$col_name;
                     $count = $count+1;
-                    $wpdb = DB::connection(self::$main_db)->select(DB::raw("UPDATE lookups_statistics_app SET ".$col_name." = $count WHERE id = $get_id"));
+                    DB::connection(self::$main_db)->update("UPDATE lookups_statistics_app SET ".$col_name." = :count WHERE id = :id", ['count' => $count, 'id' => $get_id]);
                 }
+                $wpdb = [];
 
                 // Log::info($wpdb);
 
@@ -80,16 +78,17 @@ class StatisticsController extends ResponseController
                 }
 
 
-                $cnt = DB::connection(self::$main_db)->select(DB::raw("SELECT id FROM $col_name WHERE app_year='$curentYear' AND app_month='$curentMonth' AND label='$top25label'"));
+                $cnt = DB::connection(self::$main_db)->select("SELECT id FROM $col_name WHERE app_year=:year AND app_month=:month AND label=:label", ['year' => $curentYear, 'month' => $curentMonth, 'label' => $top25label]);
 
                 // Log::info($cnt);
                 if(empty($cnt)) {
-                    $wpdb = DB::connection(self::$main_db)->select(DB::raw("INSERT INTO $col_name (app_month,app_year,label,label_count) VALUES ('$curentMonth','$curentYear','$top25label','1')"));
+                    DB::connection(self::$main_db)->insert("INSERT INTO $col_name (app_month,app_year,label,label_count) VALUES (:month,:year,:label,'1')", ['month' => $curentMonth, 'year' => $curentYear, 'label' => $top25label]);
                 }
                 else {
                     $get_id = $cnt[0]->id;
-                    $wpdb = DB::connection(self::$main_db)->select(DB::raw("UPDATE $col_name SET label_count=label_count+1 WHERE id = $get_id"));
+                    DB::connection(self::$main_db)->update("UPDATE $col_name SET label_count=label_count+1 WHERE id = :id", ['id' => $get_id]);
                 }
+                $wpdb = [];
 
             }
 
@@ -110,41 +109,4 @@ class StatisticsController extends ResponseController
         }
     }
 
-    public function get_device_tokens() {
-        $result = DB::connection(self::$main_db)
-        ->select('select device_token from app_device_tokens');
-        return $result;
-    }
-
-
-
-    public function get_bearer_token() {
-        // Path to your service account JSON key file
-
-//        $credentialsPath = Storage::disk('public')->path('premium-guard-firebase-adminsdk-sooge-94f30f9d22.json');
-     	$credentialsPath = base_path('storage/app/public/premium-guard-firebase-adminsdk-sooge-94f30f9d22.json');   
-        // Define the scopes you need
-        $scopes = ['https://www.googleapis.com/auth/cloud-platform']; // Adjust the scopes as needed
-
-        // Create a ServiceAccountCredentials object
-        $credentials = new ServiceAccountCredentials(
-            $scopes,
-            $credentialsPath
-        );
-
-        // Get an bearer token
-        $bearerToken = $credentials->fetchAuthToken();
-
-        $bea_token = 0;
-        // Print the bearer token
-        if (isset($bearerToken['access_token'])) {
-            $bea_token = $bearerToken['access_token'];
-        }
-        
-        $data['bearer_token']=$bea_token;
-
-        return json_encode($data);
-
-        
-    }
 }

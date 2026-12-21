@@ -50,5 +50,6 @@ Route::get('lateallresult/{year}/{id?}/{parttypename?}', [LateModelController::c
 
 Route::post('StatisticsAppCrossRef', [StatisticsController::class, 'index']);
 
-Route::post('insertDeviceTokens', [StatisticsController::class, 'insert_device_tokens']);
+Route::post('insertDeviceTokens', [StatisticsController::class, 'insert_device_tokens'])
+    ->middleware('throttle:strict');
 
