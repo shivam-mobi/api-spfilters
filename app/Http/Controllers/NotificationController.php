@@ -37,7 +37,7 @@ class NotificationController extends Controller
         // Queued: it is still running in the background (with a sync queue it is already done).
         $message = $summary['finished']
             ? "Sent to {$summary['tokens']} device(s): {$summary['delivered']} delivered, {$summary['failed']} failed, {$summary['removed']} invalid token(s) removed (batch {$batchId})."
-            : "Notification queued (batch {$batchId}). It is sent in the background, 500 devices per job.";
+            : 'Notification has been scheduled and is being sent to all devices.';
 
         return back()->with('status', $message);
     }
